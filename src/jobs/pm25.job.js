@@ -14,8 +14,9 @@ import { pool } from "../db/db.js";
 
 ( async () => {
 	const redisClient = await connect();// import
+	let exitCode = 0;
 	// timescale db init
-    await initDB();
+    // await initDB();
 
 	try {
 			
@@ -52,12 +53,27 @@ import { pool } from "../db/db.js";
 			// 	SET max_parallel_workers_per_gather = 0;
 			// 	REFRESH MATERIALIZED VIEW monthly_pm25;
 			// `);
-	} catch (e) {
-    console.error("Error in IIFE:", e);
-    process.exit(1);
-  } finally {
-    if (redisClient) {
-      await redisClient.quit();
+	}catch (error) {
+        console.error("PM2.5 WORKER FAILED:", error);
+        exitCode = 1;
+
+    } finally {
+        if (redisClient?.isOpen) {
+            try {
+                await redisClient.quit();
+                console.log("Redis connection closed");
+            } catch (error) {
+                console.error("Redis cleanup failed:", error);
+                exitCode = 1;
+            }
+        }
+        try {
+            await pool.end();
+            console.log("PostgreSQL pool closed");
+        } catch (error) {
+            console.error("PostgreSQL cleanup failed:", error);
+            exitCode = 1;
+        }
     }
-  }
+    process.exitCode = exitCode;
 })();

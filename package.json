@@ -4,14 +4,17 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "start": "pm2 start src/server/server.js --name server",
-    "job": "pm2 start src/jobs/pm25.job.js --name pm25-job --cron \"0 * * * *\"" 
+    "start": "node src/server/server.js",
+    "worker": "node src/jobs/pm25.job.js",
+    "migrate": "node scripts/migrate.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@azure/identity": "^4.13.1",
+    "@azure/storage-blob": "^12.32.0",
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",

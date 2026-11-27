@@ -3,7 +3,7 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import { pool } from "../db/db.js";
-import { error } from "console";
+import { containerClient } from "../config/blobStorage.js";
 
 const app = express();
 
@@ -20,10 +20,25 @@ app.get("/test", (req, res) => {
 });
 
 
-app.get("/pm25", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "..", "data", "pm25.json")
-  );
+app.get("/pm25", async (req, res) => {
+  try {
+    const blobClient = containerClient.getBlobClient("pm25.json");
+
+    const downloadResponse = await blobClient.downloadToBuffer();
+
+    const jsonData = JSON.parse(
+      downloadResponse.toString("utf-8")
+    );
+
+    res.status(200).json(jsonData);
+
+  } catch (error) {
+    console.error("Error fetching PM2.5 data:", error.message);
+
+    res.status(500).json({
+      error: "Unable to fetch PM2.5 data"
+    });
+  }
 });
 
 
@@ -64,12 +79,75 @@ app.get("/pm25/monthly", async(req, res) => {
       month: new Date(row.month).getUTCMonth() + 1,
       avg_pm25: row.avg_pm25
     }));
-    res.json(formatted);
+    res.status(200).json(formatted);
   } catch (error) {
     console.error("problem in getting monthly data : ", error.message);
     res.status(500).json({ error: "Internal Server Error" });
   }
 })
+
+app.get("/pm25/location", async(req, res) => {
+  try {
+    // const {latitude, longitude} = req.params;
+    const results = await pool.query(`
+      SELECT * FROM locations;
+    `);
+    res.status(200).json(results.rows);
+  } catch (error) {
+    console.error("problem in fetching location data : ", error.message);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+})
+
+app.get("/pm25/location/cordinate", async(req, res) => {
+  try {
+    const {latitude, longitude} = req.query;
+    console.log(latitude);
+    console.log(longitude);
+    if(!latitude || !longitude){
+      return res.status(400).json({error : "latitude and longitude are required"});
+    }
+    const lat = parseFloat(latitude);
+    const lon = parseFloat(longitude);
+    console.log(lat);
+    console.log(lon);
+    const result = await pool.query(`
+  WITH nearest_location AS (
+    SELECT id
+    FROM locations
+    ORDER BY 
+      ABS(latitude - $1) + ABS(longitude - $2)
+
+  )
+  SELECT 
+    time_bucket('1 day', s.time) AS day,
+    AVG(s.value) as value,
+    s.sensor_id
+  FROM sensor_data s
+  WHERE 
+    s.location_id  in (SELECT id FROM nearest_location)
+    AND s.parameter = 'pm2.5'
+    AND s.time >= NOW() - INTERVAL '30 days'
+  GROUP BY s.sensor_id, day
+  ORDER BY day;
+`, [lat, lon]);
+    
+
+    console.log(result.rows);
+    console.log(result);
+    return res.status(200).json(result.rows);
+  } catch (error) {
+    console.error("problem in fetching location data for latitude and longitude: ", error.message);
+    return res.status(500).json({ error: "Internal Server Error" });
+  }
+})
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "healthy",
+    service: "walle-api"
+  });
+});
 
 app.use((err, req, res, next) => {
   console.error(err);

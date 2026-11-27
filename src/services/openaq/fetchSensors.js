@@ -10,6 +10,7 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const fetchSensors= async () => {
 	let allSensors = []; let page = 1;
+  let k = 1;
 	while(true){
 		const params = new URLSearchParams({
 			limit : LIMIT,

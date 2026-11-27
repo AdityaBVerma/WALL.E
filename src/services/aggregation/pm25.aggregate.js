@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { containerClient } from "../../config/blobStorage.js";
+
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,6 +25,11 @@ const safeParse = (value, fallback) => {
   }
 };
 
+console.log("MANAGED IDENTITY ENV:", {
+  endpointAvailable: !!process.env.IDENTITY_ENDPOINT,
+  headerAvailable: !!process.env.IDENTITY_HEADER,
+  msiEndpointAvailable: !!process.env.MSI_ENDPOINT
+});
 
 export const aggregateData = async (redisClient) => {
 
@@ -197,6 +204,20 @@ export const aggregateData = async (redisClient) => {
 	  };
 	}).filter(Boolean);
 
+	const blobClient =
+    containerClient.getBlockBlobClient("pm25.json");
+
+	const jsonData = JSON.stringify(aggregated);
+
+	await blobClient.upload(
+		jsonData,
+		Buffer.byteLength(jsonData),
+		{
+			blobHTTPHeaders: {
+				blobContentType: "application/json"
+			}
+		}
+	);
   	fs.writeFileSync(
 	  tempFilePath,
 	  JSON.stringify(aggregated, null, 2)

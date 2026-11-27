@@ -102,12 +102,12 @@ const initDB = async () => {
 		 * so i am using continuous aggregation it will recompute 6 months data everytime so like not that many locks are required now
 		 * it will now recompute last 6 months data every day
 		 */
-		await client.query(`
-			DROP MATERIALIZED VIEW IF EXISTS monthly_pm25;
-		`);
+		// await client.query(`
+		// 	DROP MATERIALIZED VIEW IF EXISTS monthly_pm25;
+		// `);
 
 		await client.query(`
-			CREATE MATERIALIZED VIEW monthly_pm25
+			CREATE MATERIALIZED VIEW IF NOT EXISTS monthly_pm25
 			WITH (timescaledb.continuous) AS
 			SELECT 
 				l.name AS city,
@@ -116,7 +116,8 @@ const initDB = async () => {
 			FROM sensor_data s
 			JOIN locations l ON s.location_id = l.id
 			WHERE s.parameter = 'pm2.5'
-			GROUP BY city, month;
+			GROUP BY city, month
+			WITH NO DATA;
 		`);
 		
 		await client.query(`
@@ -136,6 +137,7 @@ const initDB = async () => {
 		await client.query("ROLLBACK");
 	
 		console.error("error at timescale init" , e);
+		throw e;
 	}	finally {
     client.release();
 	}
